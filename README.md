@@ -106,3 +106,15 @@ Tested in Chrome on a desktop computer, in English and Arabic, including a 375px
 - Access rules run in the browser, which is not security; a server must enforce them.
 - Accounts are kept in the browser; no e-mail is sent.
 - All medical and product content needs Jamjoom's approved sources and review.
+
+## Public demo backend on Render (prepared, not deployed)
+
+The pages stay on GitHub Pages; `server.py` can run on Render as an API-only service so the public demo gets the real AI chat and JAM voice.
+
+- `render.yaml` describes the service. It contains variable names only. Every secret (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_API_KEY_2` to `_5`, both voice ids, `JAM_DEMO_CODE`) is typed into Render's dashboard and never committed.
+- `visual-directions/v2/config.js` is the one place that names the backend address for the public site. It is empty until the service exists.
+- Protection on the hosted service: only pages from `JAM_ALLOWED_ORIGINS` may call it; AI chat and voice need the demo access code (`X-Demo-Code`); daily limits for questions and speech characters apply to all visitors together; per-address rate limits as before.
+- Visitors get the code once through a link ending in `#code=...`, or type it in the Demo menu. Without it JAM answers from its rules and shows text only. The public site never uses the browser's own voice.
+- The daily counters are kept in memory, so a restart of the service starts the day again. The free Render plan sleeps when idle; the first request after that can take about a minute.
+
+Tested on one computer as a separate backend (10 Dec 2026). Not yet tested on Render or on the live GitHub Pages site.

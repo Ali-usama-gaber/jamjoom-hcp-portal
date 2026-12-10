@@ -239,3 +239,8 @@ Still shared between tabs, on purpose: the account session, the language, the vo
 - **Other-tab note.** `tour.opened(what)` stores what was opened (`away = {en, ar}`) in `jjEx`. While it is set, the Continue bar shows "Opened in another tab: …" above "Explanation paused at part N of M". It is cleared by Continue, by moving to another part and by Exit, so it never shows stale. Nothing resumes by itself.
 - **Explain questions stay with their part.** A message sent during an explanation carries `ex: {run, i, of}` (the run id is stored in `jjEx`). `#jpExQa` is no longer a second copy: `exDraw()` draws it from `chat.msgs` for the current run and part, so it comes back after a reload and when the doctor steps back to that part. In the Ask conversation the same question carries a small "Asked during the explanation · part N of M" label. Stored once, shown in two views.
 
+## Backend on another address (10 Dec 2026)
+
+`config.js` loads first and sets `window.JJ_BACKEND` (`api`, `remote`, `url()`, `headers()`, `setCode()`, `check()`). `jam.js` makes its four service calls through it. With no backend named, every call is a relative `/api/...` path as before.
+When a backend is named (`remote`): the demo access code is sent as `X-Demo-Code`; the status replies carry `access`; `code_required` turns AI and voice off for the page and JAM answers from rules, in text. The browser voice is never used on a remote backend. The Demo menu gains one button to enter the code.
+`server.py` reads `HOST`, `JAM_ALLOWED_ORIGINS`, `JAM_DEMO_CODE`, `JAM_DAILY_CHAT_LIMIT`, `JAM_DAILY_TTS_CHARS`, `JAM_SERVE_SITE`, `JAM_TRUST_PROXY`. All unset: unchanged behaviour on one computer.

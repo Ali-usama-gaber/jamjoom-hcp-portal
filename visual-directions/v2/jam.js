@@ -35,6 +35,9 @@
   function label(s) { const el = $('#jpState'); if (!el) return; el.dataset.en = STATE[s][0]; el.dataset.ar = STATE[s][1]; el.textContent = STATE[s][L() === 'ar' ? 1 : 0]; }
 
   // ================================================================== voice
+  const B = window.JJ_BACKEND || { api: '', remote: false, url: p => p, headers: h => h || {} };   // where the AI and the voice are answered (config.js)
+  // the public demo, when JAM's voice cannot be used: say why, and stay with text
+  const NOVOICE = () => document.documentElement.dataset.jamAccess === 'needed' ? ['JAM’s voice needs the demo access code. Replies are shown as text. Open the Demo menu to enter the code.', 'صوت جام يحتاج إلى رمز الوصول للعرض التوضيحي. تُعرض الردود نصًا. افتح قائمة العرض التوضيحي لإدخال الرمز.'] : ['JAM’s voice is not available right now, so replies are shown as text.', 'صوت جام غير متاح الآن، لذلك تُعرض الردود نصًا.'];
   const voice = (() => {
     const synth = window.speechSynthesis, Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let voices = [], cur = null, rec = null, tok = 0, held = false;
@@ -48,7 +51,7 @@
     const cloud = (() => {
       let ready = false, known = false, a = null, ctl = null, job = 0, waiting = false;
       // which voice this page uses is decided once, here, before anything is spoken: ElevenLabs when the server has it, otherwise the browser's
-      const when = (() => { try { return fetch('/api/tts/status').then(r => r.ok ? r.json() : null).then(j => { ready = !!(j && j.configured); }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { known = true; document.documentElement.dataset.jamVoice = ready ? 'elevenlabs' : 'browser'; });
+      const when = (() => { try { return fetch(B.url('/api/tts/status'), { headers: B.headers() }).then(r => r.ok ? r.json() : null).then(j => { ready = !!(j && j.configured && j.access !== 'code_required'); if (j && j.access === 'code_required') document.documentElement.dataset.jamAccess = 'needed'; }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { known = true; document.documentElement.dataset.jamVoice = ready ? 'elevenlabs' : B.remote ? 'off' : 'browser'; });
       const MSE = !!(window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported('audio/mpeg'));
       // One request for the whole reply: a single generation keeps one tempo and has no joins. Only a very long text is cut, at a sentence end.
       function pieces(text) {
@@ -63,7 +66,7 @@
       function speak(text, l, h) {
         stop(); const my = ++job, P = pieces(text), el = a = new Audio(), marks = [[0, 0]]; ctl = new AbortController(); const sig = ctl.signal; let started = false, piece = 0; waiting = true;
         const live = () => my === job;
-        const get = k => fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: sig, body: JSON.stringify({ text: speakable(P[k].t, l), lang: l, prev: k ? speakable(P[k - 1].t, l).slice(-300) : '', next: P[k + 1] ? speakable(P[k + 1].t, l).slice(0, 300) : '' }) }).then(r => { if (!r.ok) throw new Error('tts ' + r.status); return r; });
+        const get = k => fetch(B.url('/api/tts'), { method: 'POST', headers: B.headers({ 'Content-Type': 'application/json' }), signal: sig, body: JSON.stringify({ text: speakable(P[k].t, l), lang: l, prev: k ? speakable(P[k - 1].t, l).slice(-300) : '', next: P[k + 1] ? speakable(P[k + 1].t, l).slice(0, 300) : '' }) }).then(r => { if (!r.ok) throw new Error('tts ' + r.status); return r; });
         const fail = e => { if (!live()) return; const was = started; stop(); h.fail(e && e.name === 'NotAllowedError' ? 'not-allowed' : 'cloud', was); };
         const charAt = t => { let i = marks.length - 1; while (i > 0 && marks[i][0] > t) i--; const m = marks[i], n = marks[i + 1]; if (n) return m[1] + (n[1] - m[1]) * Math.min(1, (t - m[0]) / Math.max(.05, n[0] - m[0])); return Math.min(P[Math.min(piece, P.length - 1)].end, m[1] + (t - m[0]) * (l === 'ar' ? 11.5 : 14.5)); };
         el.addEventListener('playing', () => { if (live() && !started) { started = true; waiting = false; if (h.start) h.start(); } });
@@ -107,7 +110,7 @@
       return { get ready() { return ready; }, get known() { return known; }, when, get waiting() { return waiting; }, get active() { return !!a; }, speak, stop, pause() { if (a) a.pause(); }, resume() { if (a) a.play().catch(() => {}); } };
     })();
     return {
-      canListen: !!Rec, get canSpeak() { return cloud.ready || !!synth; }, hasVoice: l => cloud.ready || !!pick(l), get cloud() { return cloud.ready; }, get waiting() { return held || cloud.waiting; },
+      canListen: !!Rec, get canSpeak() { return cloud.ready || (!B.remote && !!synth); }, hasVoice: l => cloud.ready || (!B.remote && !!pick(l)), get cloud() { return cloud.ready; }, get waiting() { return held || cloud.waiting; },
       // ONE VOICE. With ElevenLabs configured every sentence is spoken by it: the configured voice of the text's language, the same model and
       // settings (all three are set on the server). If a request fails the reply stays as text and JAM says so; the browser's voice never
       // steps in, so the voice cannot change in the middle of a visit. Only when ElevenLabs is not configured at all does the browser speak.
@@ -118,6 +121,7 @@
       },
       go(text, l, h) {
         if (cloud.ready) { if (synth) synth.cancel(); return cloud.speak(text, l, Object.assign({}, h, { fail: err => h.fail(err === 'not-allowed' ? err : 'cloud') })); }
+        if (B.remote) return false;                           // the public demo speaks with JAM's own voice or not at all: never the browser's
         return this.local(text, l, h);
       },
       local(text, l, h) {
@@ -165,7 +169,7 @@
       end: finish,
       fail: err => {                                         // the reply is already on screen as text. Say once, plainly, that the voice did not answer.
         finish(); flashError(); if (o.failed) o.failed(err);
-        if (!voiceTold) { voiceTold = true; if (err === 'not-allowed') UI.tell('The browser blocked audio until you click on the page. This reply is shown as text.', 'منع المتصفح الصوت إلى أن تنقر على الصفحة. يُعرض هذا الرد نصًا.'); else if (err === 'no-voice') UI.tell('No voice is available in this browser, so replies are shown as text.', 'لا يوجد صوت متاح في هذا المتصفح، لذلك تُعرض الردود نصًا.'); else UI.tell('JAM’s voice is not responding right now, so this reply is shown as text.', 'صوت جام لا يستجيب الآن، لذلك يُعرض هذا الرد نصًا.'); }
+        if (!voiceTold) { voiceTold = true; if (err === 'not-allowed') UI.tell('The browser blocked audio until you click on the page. This reply is shown as text.', 'منع المتصفح الصوت إلى أن تنقر على الصفحة. يُعرض هذا الرد نصًا.'); else if (err === 'no-voice') { if (B.remote) UI.tell(NOVOICE()[0], NOVOICE()[1]); else UI.tell('No voice is available in this browser, so replies are shown as text.', 'لا يوجد صوت متاح في هذا المتصفح، لذلك تُعرض الردود نصًا.'); } else UI.tell('JAM’s voice is not responding right now, so this reply is shown as text.', 'صوت جام لا يستجيب الآن، لذلك يُعرض هذا الرد نصًا.'); }
       },
     });
     if (!ok) {
@@ -633,7 +637,7 @@
   }
   // ---- the AI service. Whether it is there is asked once per page (GET /api/chat/status: key present and model verified); nothing is assumed.
   const ai = { on: false, known: false };
-  ai.when = (() => { try { return fetch('/api/chat/status').then(r => r.ok ? r.json() : null).then(j => { ai.on = !!(j && j.configured && j.model_verified); }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { ai.known = true; document.documentElement.dataset.jamAi = ai.on ? 'on' : 'off'; });
+  ai.when = (() => { try { return fetch(B.url('/api/chat/status'), { headers: B.headers() }).then(r => r.ok ? r.json() : null).then(j => { ai.on = !!(j && j.configured && j.model_verified && j.access !== 'code_required'); if (j && j.access === 'code_required') document.documentElement.dataset.jamAccess = 'needed'; }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { ai.known = true; document.documentElement.dataset.jamAi = ai.on ? 'on' : 'off'; });
   const AI_TIMEOUT = 40000;
   let asking = null;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'jamjoompharma.com'; } };
@@ -644,7 +648,7 @@
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), AI_TIMEOUT), context = { page: page || '', entity: here ? here.id : '', area: hereArea ? hereArea.id : '', step: '' };
     { const sb = subj(), c = sb ? E.connections(sb.id) : {}; if (c.supported) context.connections = c.top.concat(c.items.filter(i => !c.top.includes(i))).slice(0, 10).map(i => ({ id: i.id, kind: i.kind, via: i.via || '', unconfirmed: !!i.unconfirmed })); }   // catalogue links only: nothing about what this doctor saved or follows
     if (explain) context.explain = explain;
-    const post = () => fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, body: JSON.stringify({ message: text, lang: L(), history: past, context }) });
+    const post = () => fetch(B.url('/api/chat'), { method: 'POST', headers: B.headers({ 'Content-Type': 'application/json' }), signal: ctl.signal, body: JSON.stringify({ message: text, lang: L(), history: past, context }) });
     const p = post().catch(e => { if (ctl.signal.aborted) throw e; return post(); })          // a dropped connection (not a timeout, not an answer) is tried once more
       .then(r => r.json().catch(() => null).then(j => { if (!r.ok || !j || typeof j.reply !== 'string' || !j.reply.trim()) throw new Error((j && j.error) || 'http_' + r.status); return j; }));
     p.then(() => clearTimeout(t), () => clearTimeout(t));
@@ -761,7 +765,7 @@
   function closePanel() { if (panel.hidden) return; point(null); stopTalk(); voice.stopListening(); if (docked()) return; if (mode === 'tour' && tour.held) return tour.resume(); panel.hidden = true; launch.setAttribute('aria-expanded', 'false'); body.classList.remove('jam-open'); chat.open = false; persist(); }
   launch.addEventListener('click', () => { if (mode === 'tour') return; if (!panel.hidden) return closePanel(); showTab('ask'); openPanel(true); });
   $('#jpClose').addEventListener('click', () => { closePanel(); launch.focus(); });
-  $('#jpVoice').addEventListener('click', () => { const on = !prefs.voice; setVoice(on); UI.tell(on ? (voice.cloud ? 'Spoken replies are on.' : 'Spoken replies are on. They use a voice installed in your browser.') : 'Spoken replies are off.', on ? 'الردود الصوتية مفعّلة. تستخدم صوتًا مثبّتًا في متصفحك.' : 'الردود الصوتية متوقفة.'); });
+  $('#jpVoice').addEventListener('click', () => { const on = !prefs.voice; setVoice(on); if (on && B.remote && !voice.cloud) return UI.tell(NOVOICE()[0], NOVOICE()[1]); UI.tell(on ? (voice.cloud ? 'Spoken replies are on.' : 'Spoken replies are on. They use a voice installed in your browser.') : 'Spoken replies are off.', on ? 'الردود الصوتية مفعّلة. تستخدم صوتًا مثبّتًا في متصفحك.' : 'الردود الصوتية متوقفة.'); });
   $('#jpForm').addEventListener('submit', e => { e.preventDefault(); if (tab === 'explain' && mode !== 'tour') showTab('ask'); send(input.value, false); });
   input.addEventListener('focus', () => { if (!talk && mode !== 'tour') setState('listening'); });
   input.addEventListener('blur', () => { if (!talk && !voice.listening && mode !== 'tour' && body.dataset.jamState === 'listening') setState(''); });

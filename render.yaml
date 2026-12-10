@@ -1,0 +1,49 @@
+# Render Blueprint for the JAM backend (server.py): AI chat and voice for the Jamjoom HCP Portal demo.
+# The pages themselves stay on GitHub Pages. No secret value is in this file: every key below marked
+# "sync: false" is typed into Render's dashboard by the owner and is never committed.
+services:
+  - type: web
+    name: jamjoom-hcp-portal-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      # ---- behaviour (not secret)
+      - key: HOST
+        value: 0.0.0.0
+      - key: JAM_SERVE_SITE
+        value: "0"
+      - key: JAM_TRUST_PROXY
+        value: "1"
+      - key: JAM_ALLOWED_ORIGINS
+        value: https://ali-usama-gaber.github.io
+      - key: JAM_DAILY_CHAT_LIMIT
+        value: "300"
+      - key: JAM_DAILY_TTS_CHARS
+        value: "5000"
+      # ---- secrets: entered in the Render dashboard only
+      - key: JAM_DEMO_CODE
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY_2
+        sync: false
+      - key: ELEVENLABS_API_KEY_3
+        sync: false
+      - key: ELEVENLABS_API_KEY_4
+        sync: false
+      - key: ELEVENLABS_API_KEY_5
+        sync: false
+      - key: ELEVENLABS_VOICE_ID_EN
+        sync: false
+      - key: ELEVENLABS_VOICE_ID_AR
+        sync: false

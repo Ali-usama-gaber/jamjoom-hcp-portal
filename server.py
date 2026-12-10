@@ -11,11 +11,24 @@ Serves the static site in ./visual-directions and two small APIs for JAM:
   POST /api/chat        -> JSON reply from jam_ai.py.  Body: {"message": "...", "lang": "en"|"ar",
                            "history": [{"role": "user"|"assistant", "text": "..."}], "context": {"page", "entity", "area", "step"}}
 
+Hosting (all optional; unset, the server behaves as it always has on one computer):
+  HOST                  address to listen on. 127.0.0.1 unless set; a host such as Render needs 0.0.0.0.
+  JAM_ALLOWED_ORIGINS   comma-separated origins of pages on another address that may call the APIs (CORS),
+                        for example https://ali-usama-gaber.github.io
+  JAM_DEMO_CODE         when set, POST /api/chat and POST /api/tts need the header X-Demo-Code with this value.
+  JAM_DAILY_CHAT_LIMIT  questions a day, all visitors together (0 or unset: no limit)
+  JAM_DAILY_TTS_CHARS   characters of speech a day, all visitors together (0 or unset: no limit)
+  JAM_SERVE_SITE=0      APIs only: the pages are served somewhere else
+  JAM_TRUST_PROXY=1     behind the host's proxy: take the visitor's address from X-Forwarded-For for the rate limits
+  GET  /healthz         -> {"ok": true}
+  GET  /api/access      -> {"access": "open"|"ok"|"code_required"}
+
 API keys (ElevenLabs, Anthropic) are read from the environment (or from a .env file next to this script) and are only
 ever used here, on the server. They are never sent to the browser and never written to a log.
 The voice API needs only the standard library; the chat API also needs the anthropic package (requirements.txt).
   python server.py [port]
 """
+import hmac
 import json
 import re
 import os
@@ -52,6 +65,38 @@ def load_env(path):
 
 
 load_env(os.path.join(ROOT, '.env'))
+
+
+def _int(name):
+    try:
+        return max(0, int(os.environ.get(name, '') or 0))
+    except ValueError:
+        return 0
+
+
+HOST = os.environ.get('HOST', '') or '127.0.0.1'
+ALLOWED = {o.strip().rstrip('/') for o in os.environ.get('JAM_ALLOWED_ORIGINS', '').split(',') if o.strip()}
+DEMO_CODE = os.environ.get('JAM_DEMO_CODE', '').strip()
+SERVE_SITE = os.environ.get('JAM_SERVE_SITE', '1') != '0'
+TRUST_PROXY = os.environ.get('JAM_TRUST_PROXY', '') == '1'
+DAILY = {'chat': _int('JAM_DAILY_CHAT_LIMIT'), 'tts': _int('JAM_DAILY_TTS_CHARS')}   # 0: no limit
+CODE_RATE = (10, 60.0)      # wrong access codes from one address: ten a minute, then wait
+_code_hits = {}
+_day = {'date': '', 'chat': 0, 'tts': 0}
+_day_lock = threading.Lock()
+
+
+def spend(kind, n):
+    """Count n against today's allowance (UTC day, all visitors together). False when it would go over.
+    A negative n gives back what a failed request did not use. Kept in memory: a restart starts the day again."""
+    with _day_lock:
+        today = time.strftime('%Y-%m-%d', time.gmtime())
+        if _day['date'] != today:
+            _day.update(date=today, chat=0, tts=0)
+        if n > 0 and DAILY[kind] and _day[kind] + n > DAILY[kind]:
+            return False
+        _day[kind] = max(0, _day[kind] + n)
+        return True
 import jam_ai                                         # after .env is loaded: it reads its settings from the environment
 
 
@@ -199,6 +244,10 @@ class Handler(SimpleHTTPRequestHandler):
         sys.stderr.write('%s %s\n' % (self.log_date_time_string(), fmt % args))
 
     def end_headers(self):
+        o = (self.headers.get('Origin') or '').rstrip('/')
+        if o and o in ALLOWED and self.path.startswith('/api/'):      # a page on an allowed address may read the reply
+            self.send_header('Access-Control-Allow-Origin', o)
+            self.send_header('Vary', 'Origin')
         if not self.path.startswith('/api/'):
             self.send_header('Cache-Control', 'no-cache')     # the site is edited while it is being reviewed
         if self.command == 'POST':
@@ -217,12 +266,45 @@ class Handler(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionError):
             pass                                              # the browser gave up waiting (a newer question, a closed page)
 
-    def _same_origin(self):
+    def _same_origin(self):                                  # this site's own pages, or a page on an allowed address
         o = self.headers.get('Origin')
-        return not o or urlparse(o).netloc == self.headers.get('Host')
+        return not o or urlparse(o).netloc == self.headers.get('Host') or o.rstrip('/') in ALLOWED
+
+    def _access(self):
+        """'open': no code is set (one computer). 'ok': the request carries the code. 'code_required': it does not."""
+        if not DEMO_CODE:
+            return 'open'
+        got = (self.headers.get('X-Demo-Code') or '').strip()
+        if got and hmac.compare_digest(got.encode('utf-8'), DEMO_CODE.encode('utf-8')):
+            return 'ok'
+        if got:
+            self._limited(_code_hits, CODE_RATE)              # a wrong code counts against this address
+        return 'code_required'
+
+    def _locked(self):                                       # too many wrong codes from this address: no more tries for a minute
+        now, q = time.time(), _code_hits.get(self._ip(), [])
+        return len([t for t in q if now - t < CODE_RATE[1]]) > CODE_RATE[0]
+
+    def _ip(self):
+        if TRUST_PROXY:
+            f = (self.headers.get('X-Forwarded-For') or '').split(',')[0].strip()
+            if f:
+                return f
+        return self.client_address[0]
+
+    def do_OPTIONS(self):                                    # the browser asks first, before a request from another address
+        o = (self.headers.get('Origin') or '').rstrip('/')
+        if not self.path.startswith('/api/') or o not in ALLOWED:
+            return self._json(403, {'error': 'forbidden'})
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Demo-Code')
+        self.send_header('Access-Control-Max-Age', '600')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def _limited(self, hits=_hits, rate=RATE):
-        now, ip = time.time(), self.client_address[0]
+        now, ip = time.time(), self._ip()
         q = [t for t in hits.get(ip, []) if now - t < rate[1]]
         q.append(now)
         hits[ip] = q
@@ -232,6 +314,8 @@ class Handler(SimpleHTTPRequestHandler):
         """POST /api/chat. Every failure is a short code; the browser then answers with its own rules."""
         if not self._same_origin():
             return self._json(403, {'error': 'forbidden'})
+        if self._locked() or self._access() == 'code_required':
+            return self._json(401, {'error': 'access_code', 'fallback': 'rules'})
         if 'application/json' not in (self.headers.get('Content-Type') or '').lower():
             return self._json(415, {'error': 'unsupported_media_type'})
         if self._limited(_chat_hits, CHAT_RATE):
@@ -243,6 +327,9 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(n).decode('utf-8'))
         except Exception:
             return self._json(400, {'error': 'bad_request'})
+        if not spend('chat', 1):
+            sys.stderr.write('%s chat daily limit reached\n' % self.log_date_time_string())
+            return self._json(429, {'error': 'daily_limit', 'fallback': 'rules'})
         try:
             out, log = jam_ai.answer(data)
         except jam_ai.BadRequest as err:
@@ -258,16 +345,34 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json(200, out)
 
     def do_GET(self):
-        if urlparse(self.path).path == '/api/tts/status':
+        path = urlparse(self.path).path
+        if path == '/healthz':
+            return self._json(200, {'ok': True})
+        if path.startswith('/api/') and self._locked():
+            return self._json(429, {'error': 'rate_limited'})
+        if path == '/api/access':
+            return self._json(200, {'access': self._access()})
+        if path == '/api/tts/status':
             c = cfg()
-            return self._json(200, {'configured': configured(c), 'provider': 'elevenlabs', 'model': c['model'], 'languages': ['en', 'ar']})
-        if urlparse(self.path).path == '/api/tts/keys':
+            return self._json(200, {'configured': configured(c), 'provider': 'elevenlabs', 'model': c['model'], 'languages': ['en', 'ar'], 'access': self._access()})
+        if path == '/api/tts/keys':
+            if self._access() == 'code_required':
+                return self._json(401, {'error': 'access_code'})
             return self._json(200, keys_status())
-        if urlparse(self.path).path == '/api/chat/status':
-            return self._json(200, jam_ai.status())
-        if self.path.startswith('/api/'):
+        if path == '/api/chat/status':
+            return self._json(200, dict(jam_ai.status(), access=self._access()))
+        if path.startswith('/api/'):
             return self._json(404, {'error': 'not_found'})
+        if not SERVE_SITE:                                    # APIs only: the pages live on another address
+            return self._json(404, {'error': 'not_found', 'service': 'jam-backend'})
         return super().do_GET()
+
+    def do_HEAD(self):
+        if not SERVE_SITE or self.path.startswith('/api/'):
+            self.send_response(404 if self.path != '/healthz' else 200)
+            self.send_header('Content-Length', '0')
+            return self.end_headers()
+        return super().do_HEAD()
 
     def do_POST(self):
         self.close_connection = True                          # an unread body must never be parsed as the next request
@@ -277,6 +382,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(404, {'error': 'not_found'})
         if not self._same_origin():
             return self._json(403, {'error': 'forbidden'})
+        if self._locked() or self._access() == 'code_required':
+            return self._json(401, {'error': 'access_code'})
         if self._limited():
             return self._json(429, {'error': 'rate_limited'})
         c = cfg()
@@ -293,6 +400,9 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self._json(400, {'error': 'bad_request'})
+        if not spend('tts', len(text)):
+            sys.stderr.write('%s tts daily limit reached\n' % self.log_date_time_string())
+            return self._json(429, {'error': 'daily_limit'})
         payload = {
             'text': text,
             'model_id': c['model'],
@@ -328,17 +438,20 @@ class Handler(SimpleHTTPRequestHandler):
                 elif kind == 'voice':
                     key_voice(pos, lang, False)                           # this key cannot use this voice: never another voice
                 sys.stderr.write('%s tts key %d %s %s %s\n' % (stamp, pos, kind, err.code, why))
+                spend('tts', -len(text))                                   # nothing was spoken: give the characters back
                 if kind == 'rate_limit':
                     return self._json(503, {'error': 'provider_busy', 'reason': 'rate_limit'})
                 return self._json(502, {'error': 'provider_error', 'status': err.code, 'reason': why or kind})   # the provider's message is not passed on
             except Exception:
                 sys.stderr.write('%s tts key %d unreachable\n' % (stamp, pos))
+                spend('tts', -len(text))
                 return self._json(502, {'error': 'provider_unreachable'})
             key_voice(pos, lang, True)
             break
         if up is None:
             why = 'quota_exceeded' if 'exhausted' in skipped else 'no_usable_key'
             sys.stderr.write('%s tts no key left: %s\n' % (stamp, why))
+            spend('tts', -len(text))
             return self._json(502, {'error': 'provider_error', 'status': 401, 'reason': why})
         try:
             self.send_response(200)
@@ -362,10 +475,11 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', '4173'))
     c = cfg()
-    print('Jamjoom HCP Portal demo  http://localhost:%d/v2/home.html' % port)
+    print('Jamjoom HCP Portal demo  http://localhost:%d/v2/home.html' % port if SERVE_SITE else 'JAM backend (APIs only) on port %d' % port)
+    print('Access: %s; allowed page origins: %s; daily limits: %s questions, %s speech characters' % ('code required' if DEMO_CODE else 'open (no JAM_DEMO_CODE)', ', '.join(sorted(ALLOWED)) or 'this server only', DAILY['chat'] or 'none', DAILY['tts'] or 'none'))
     print('JAM voice: %s' % ('ElevenLabs configured (model %s, %d key%s); see GET /api/tts/keys' % (c['model'], len(c['keys']), '' if len(c['keys']) == 1 else 's') if configured(c) else 'ElevenLabs NOT configured; the browser voice is used. See .env.example'))
     if configured(c):
         threading.Thread(target=check_voices, daemon=True).start()
     a = jam_ai.cfg()
     print('JAM chat:  %s' % ('Anthropic key present (model %s); see GET /api/chat/status' % a['model'] if jam_ai.ready(a) else 'AI NOT configured; the rule engine answers. See .env.example'))
-    ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+    ThreadingHTTPServer((HOST, port), Handler).serve_forever()

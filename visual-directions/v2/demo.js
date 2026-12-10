@@ -32,6 +32,7 @@
       <a href="home.html?welcome=1">${T('span', 'Replay JAM’s welcome', 'أعد ترحيب جام')}</a>
       <a href="signin.html?demo=1">${T('span', 'Sign-in page and demo accounts', 'صفحة الدخول وحسابات العرض')}</a>
       <a href="audit/index.html">${T('span', 'Experience audit report', 'تقرير مراجعة التجربة')}</a>
+      ${window.JJ_BACKEND && JJ_BACKEND.remote ? `<button type="button" data-dm-code>${T('span', 'Enter the demo access code (AI chat and voice)', 'أدخل رمز الوصول للعرض التوضيحي (المحادثة الذكية والصوت)')}</button>` : ''}
     </div>
     <div class="dm-reset">
       <button type="button" class="dm-danger" data-dm-reset>${T('span', 'Reset the demo', 'أعد ضبط العرض')}</button>
@@ -57,6 +58,14 @@
       if (r[1]) await API.signInDemo(r[1]);
       const page = document.body.dataset.page, auth = ['signin', 'signup', 'verify', 'reset'].includes(page);
       location.href = auth || (!r[1] && page === 'account') ? 'home.html' : here();
+      return;
+    }
+    if ('dmCode' in b.dataset) {                             // the code that lets this browser use the AI and the voice on the public demo
+      const ar = document.documentElement.lang === 'ar', c = window.prompt(ar ? 'رمز الوصول للعرض التوضيحي' : 'Demo access code', '');
+      if (c === null) return;
+      JJ_BACKEND.setCode(c); const a = await JJ_BACKEND.check();
+      if (a === 'ok' || a === 'open') { UI.tell('Access code accepted. Reloading.', 'تم قبول الرمز. جارٍ إعادة التحميل.'); setTimeout(() => location.reload(), 900); }
+      else { JJ_BACKEND.setCode(''); UI.tell(a === 'unreachable' || a === 'unknown' ? 'The demo service could not be reached. It may be waking up: try again in a minute.' : 'That code was not accepted.', a === 'unreachable' || a === 'unknown' ? 'تعذّر الوصول إلى خدمة العرض. قد تكون في طور التشغيل: حاول بعد دقيقة.' : 'لم يُقبل هذا الرمز.'); }
       return;
     }
     if ('dmReset' in b.dataset) { panel.querySelector('.dm-confirm').hidden = false; panel.querySelector('[data-dm-reset-yes]').focus(); return; }

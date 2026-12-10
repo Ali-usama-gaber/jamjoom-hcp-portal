@@ -1,0 +1,62 @@
+/* The demonstration layer (demo.js): a small marker and its panel. Prototype only. Sits below JAM and the guided tour. */
+.dm-chip { position: fixed; inset-inline-start: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: calc(var(--z-jam) - 2); display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px 0 4px; border: 0; border-radius: var(--r-pill); font: 600 var(--t-xs)/1 var(--f-ui); color: var(--c-on); background: var(--c-night-2); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 6px 16px -6px rgb(4 9 33 / .5); cursor: pointer; }
+[dir="rtl"] .dm-chip { padding: 0 4px 0 12px; }
+.dm-chip b { padding: 5px 8px; border-radius: var(--r-pill); background: var(--c-live); color: #fff; letter-spacing: .06em; text-transform: uppercase; font-size: 10.5px; }
+[dir="rtl"] .dm-chip b { letter-spacing: 0; }
+.dm-chip span { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-chip:hover { background: var(--c-zone); }
+.dm-chip:focus-visible, .dm-panel button:focus-visible, .dm-panel a:focus-visible { outline: 2px solid var(--c-live); outline-offset: 2px; }
+.dm-panel { position: fixed; inset-inline-start: 14px; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: calc(var(--z-jam) - 1); width: min(340px, calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; display: grid; gap: 10px; padding: 16px; border-radius: var(--r-lg); color: var(--c-on); background: var(--c-night-2); box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 24px 48px -16px rgb(4 9 33 / .6); font: 400 var(--t-sm)/1.45 var(--f-ui); }
+.dm-panel[hidden] { display: none; }
+.dm-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dm-panel h2 { margin: 0; font: 700 var(--t-base)/1.2 var(--f-ui); color: #fff; }
+.dm-panel h3 { margin: 6px 0 0; font: 700 11px/1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--c-on-2); }
+[dir="rtl"] .dm-panel h3 { letter-spacing: 0; font-size: 12px; }
+.dm-panel p { margin: 0; }
+.dm-note { color: var(--c-on-2); font-size: var(--t-xs); line-height: 1.5; }
+.dm-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgb(255 255 255 / .08); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.dm-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dm-roles button { display: grid; gap: 3px; text-align: start; padding: 10px 12px; min-height: 52px; border: 0; border-radius: var(--r-md); background: rgb(255 255 255 / .07); color: var(--c-on); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); cursor: pointer; font: inherit; }
+.dm-roles button:hover { background: rgb(255 255 255 / .13); }
+.dm-roles button[aria-pressed="true"] { background: #fff; color: var(--c-ink); box-shadow: inset 0 0 0 2px var(--c-live); }
+.dm-roles b { font-weight: 700; } .dm-roles small { font-size: 11.5px; opacity: .75; }
+.dm-tools { display: grid; }
+.dm-tools a { padding: 9px 0; color: #fff; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .35); text-underline-offset: 3px; border-top: 1px solid rgb(255 255 255 / .1); }
+.dm-tools a:first-child { border-top: 0; }
+.dm-tools a:hover { text-decoration-color: #fff; }
+.dm-reset { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / .1); }
+.dm-reset button { min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--r-md); font: 600 var(--t-sm)/1 var(--f-ui); cursor: pointer; background: rgb(255 255 255 / .1); color: #fff; }
+.dm-reset .dm-danger { background: #fff; color: var(--c-danger); }
+.dm-confirm { display: grid; gap: 10px; font-size: var(--t-xs); color: var(--c-on); }
+.dm-confirm[hidden] { display: none; }
+.dm-confirm div { display: flex; gap: 8px; flex-wrap: wrap; }
+body[data-mode="present"] .dm-chip, body[data-mode="present"] .dm-panel { display: none; }
+@media print { .dm-chip, .dm-panel { display: none; } }
+@media (max-width: 560px) { .dm-chip span { display: none; } .dm-chip { padding: 0 4px; } }
+
+/* sign-in page: the demonstration accounts */
+.demo-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 0; }
+.demo-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--c-rule); }
+.demo-list li > div { display: grid; gap: 2px; min-width: 0; }
+.demo-list code, .demo-pass code { font: 500 var(--t-xs)/1.4 ui-monospace, Consolas, monospace; color: var(--c-ink); overflow-wrap: anywhere; }
+.demo-list small { font-size: var(--t-xs); color: var(--c-ink-2); line-height: 1.4; }
+.demo-list .act { flex: none; min-height: 38px; }
+.demo-pass { margin: 0; padding-top: 10px; border-top: 1px solid var(--c-rule); font-size: var(--t-sm); color: var(--c-ink-2); }
+.demo-pass code { padding: 3px 8px; border-radius: 6px; background: var(--c-sheet); box-shadow: 0 0 0 1px var(--c-rule); font-size: var(--t-sm); }
+
+/* recorded-session thumbnail: a title card naming the real therapeutic range */
+.c-rec .rec-t { max-width: 82%; font: 600 var(--t-sm)/1.25 var(--f-ui); color: #fff; opacity: .92; }
+@media (max-width: 720px) { .grid:not(:has(.t-product)) .c-rec .rec-t, .grid:not(:has(.t-product)) .c-rec > i { display: none; } }
+
+/* audit fixes, 8 December 2026 */
+/* account lists use smaller cards: the live cover keeps the date only */
+.acct-panel .c-live em, .acct-panel .c-live small { display: none; }
+.acct-panel .c-live b { font-size: 2.75rem; } .acct-panel .c-live i { font-size: 1rem; }
+/* home: a long range name wraps to a second line instead of being cut */
+.area-grid .area strong { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: balance; }
+/* phone list cards: the lock tag and the unsave button no longer cover the card's text */
+@media (max-width: 760px) {
+  .grid:not(:has(.t-product)) .lock-tag { top: auto; bottom: 8px; inset-inline-end: 8px; font-size: 10px; padding: 2px 7px; }
+  .grid:not(:has(.t-product)) .tile:has(.lock-tag) .tile-b { padding-bottom: 34px; }
+  .grid:not(:has(.t-product)) .tile:has(.unsave) .tile-b { padding-inline-end: 54px; }
+}

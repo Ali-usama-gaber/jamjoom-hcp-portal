@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Illustration">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7F9FE"/><stop offset="1" stop-color="#E3EAFA"/></linearGradient>
+<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B7BE0"/><stop offset="1" stop-color="#00259A"/></linearGradient></defs>
+<rect width="400" height="300" fill="url(#g)"/>
+<circle cx="200" cy="150" r="104" fill="#FFFFFF" opacity=".78"/>
+<circle cx="200" cy="150" r="128" fill="none" stroke="#B9C6EE" stroke-width="1.5" stroke-dasharray="2 9" stroke-linecap="round"/>
+<circle cx="309" cy="82" r="5" fill="#5B7BE0"/><circle cx="86" cy="214" r="4" fill="#B9C6EE"/><circle cx="104" cy="74" r="3" fill="#B9C6EE"/>
+<g fill="none" stroke="#00259A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M176 78h36l-7 26h-22z" fill="#E8EDFB"/><rect x="166" y="104" width="56" height="20" rx="5" fill="url(#f)"/><path d="M160 146a22 22 0 0 1 22-22h24a22 22 0 0 1 22 22v62a16 16 0 0 1-16 16h-36a16 16 0 0 1-16-16z" fill="#FFFFFF"/>
+<path d="M160 168h68v30h-68z" fill="#E8EDFB" stroke="none"/><path d="M160 168h68M160 198h68" stroke-width="3" stroke="#B9C6EE"/>
+<path d="M268 150c12 16 18 26 18 35a18 18 0 0 1-36 0c0-9 6-19 18-35z" fill="url(#f)"/></g></svg>

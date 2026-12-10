@@ -1,0 +1,94 @@
+# Jamjoom HCP Portal with JAM
+
+**Status: demo / proposal.** This is not a production system and it is not medically approved. Sessions, speakers and product-section text are fictional demo content and are marked as such in the pages. Product names, ranges, pack images and news items are as published on jamjoompharma.com. Colours and typefaces are provisional until Jamjoom supplies brand guidelines.
+
+## The one baseline
+
+There is one version of the portal: **V2**, in `visual-directions/v2/`.
+
+Entry point: `http://localhost:4173/v2/home.html`
+
+All development, fixes, tests and documentation are based on it. The earlier direction studies and comparison pages were retired on 10 December 2026; Auditorium is the selected direction. The folder name `visual-directions` is historical and is kept only so the address does not change.
+
+## What it is
+
+A bilingual (English / Arabic, right-to-left) website for healthcare professionals: Home, Products, Sessions, News, search, and demo accounts. JAM is the portal's guide: Ask (conversation), Explain this page (a spoken walkthrough), connections between content, navigation in a new tab, and voice. The pages are static files written by a build script; a small local server adds two APIs for JAM.
+
+## Run it
+
+Requirements: Python 3.10 or newer. Node.js is needed only to rebuild.
+
+```
+pip install -r requirements.txt
+copy .env.example .env
+python server.py 4173
+```
+
+Then open `http://localhost:4173/v2/home.html`.
+
+- `pip install` is needed only for JAM's AI chat. Without it, or without a key, JAM answers from its built-in rules.
+- Fill in `.env` with your own keys (see below). Without ElevenLabs values JAM shows text only.
+- Restart the server after editing `.env`.
+- Add `?as=guest`, `?as=hcp` or `?as=verified` to any address to see a role without signing in, and `&lang=ar` for Arabic.
+
+## Rebuild
+
+```
+cd visual-directions/v2
+python build.py
+```
+
+This writes `catalog.js`, the `.html` pages and the redirect stubs, and (with Node.js present) `content/server-catalog.json` for the server. The built files are committed so the demo runs without a build step. Edit `build.py`, the `.js` / `.css` sources and `content/`, not the generated `.html` files.
+
+## Secrets
+
+- Real keys live only in `.env`, which is ignored by Git. Never commit it.
+- `.env.example` lists the variable names with empty placeholders.
+- Keys are read by `server.py` and `jam_ai.py` on the server only. They are never sent to the browser, written to a log or returned by a status endpoint.
+- If a key has ever been pasted into a chat, a document or a commit, replace it.
+
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | JAM chat (`POST /api/chat`) |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_API_KEY_2`, … | JAM voice (`POST /api/tts`); later keys are used only when the current one reports its quota is used up |
+| `ELEVENLABS_VOICE_ID_EN`, `ELEVENLABS_VOICE_ID_AR` | The two voices |
+
+Optional settings are described in `.env.example`.
+
+## Structure
+
+```
+README.md                  this file
+server.py                  local server: static site + /api/chat + /api/tts
+jam_ai.py                  JAM chat: guardrails, catalogue grounding, Anthropic call
+requirements.txt           Python dependency for the chat API
+tests_tts_fallback.py      simulated test of the voice-key fallback (no real key used)
+.env.example               configuration names and placeholders
+PRODUCT.md                 the original brief (historical)
+JAM-VALIDATION-PLAN.md     validation checklist and its current status
+research/                  intake register for source material
+visual-directions/
+  index.html               redirect to v2/home.html
+  v2/                      THE PORTAL
+    build.py               writes the pages
+    *.html                 built pages and redirect stubs
+    *.js, *.css            the portal, accounts and JAM
+    content/               catalogue data
+    img/                   brand, pack, news and demo images
+    audit/                 experience audit of 8 December 2026
+    ARCHITECTURE.md        how it is built, with dated change notes
+    DESIGN.md              visual rules (provisional)
+```
+
+## What has and has not been tested
+
+Tested in Chrome on a desktop computer, in English and Arabic, including a 375px emulated width: navigation, accounts, JAM Ask, Explain, connections, new-tab navigation, tab isolation, reload and resume, and queued questions.
+
+**Not tested:** real microphone input, a physical phone, listening to the voice output for quality, Safari, Firefox, screen readers. See `JAM-VALIDATION-PLAN.md`. Nothing here has been validated for production use.
+
+## Before any production use
+
+- Pharmacovigilance: "Report a side effect" was removed for the demo only and must be restored and reviewed.
+- Access rules run in the browser, which is not security; a server must enforce them.
+- Accounts are kept in the browser; no e-mail is sent.
+- All medical and product content needs Jamjoom's approved sources and review.

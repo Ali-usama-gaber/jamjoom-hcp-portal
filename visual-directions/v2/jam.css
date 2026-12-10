@@ -1,0 +1,144 @@
+/* JAM: the launcher, the conversation panel, the guided tour and the welcome.
+   JAM stays out of the way: one small launcher in the corner, a panel only when asked for, a tour card that sits beside what it explains. */
+
+/* ---------- launcher ---------- */
+.jam-launch { position: fixed; inset-inline-end: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: var(--z-jam); display: inline-flex; align-items: center; gap: 10px; min-height: 60px; padding: 4px; padding-inline-end: 20px;
+  border-radius: var(--r-pill); background: var(--c-sheet); color: var(--c-brand); font-weight: 650; font-size: var(--t-sm); box-shadow: var(--e-3); cursor: pointer; transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2), opacity var(--dur-2), padding var(--dur-2) var(--ease); }
+.jam-launch:hover { transform: translateY(-2px); box-shadow: var(--e-4); }
+.jam-launch:active { transform: scale(.98); }
+.jam-fig { order: 0; align-self: center; margin: 0; width: 52px; height: 52px; flex: none; view-transition-name: none; transform: none !important; opacity: 1 !important; display: block; }
+.jam-fig svg { display: block; width: 100%; height: 100%; overflow: visible; }
+body.jam-open .jam-launch { padding-inline-end: 4px; }
+body.jam-open .jl-lbl { display: none; }
+body.touring .jam-launch { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* states the mark did not have yet. The state is always written out as well (panel header, tour card), never colour alone. */
+body[data-jam-state="tour"] .jm-halo { animation-duration: 4s; }
+body[data-jam-state="paused"] .jam-fig * { animation-play-state: paused !important; }
+body[data-jam-state="paused"] .jam-fig svg { opacity: .6; }
+body[data-jam-state="error"] .jam-fig svg { filter: grayscale(1); opacity: .7; }
+body[data-jam-state="error"] .jam-fig * { animation-play-state: paused !important; }
+
+/* ---------- conversation panel ---------- */
+.jam-panel { position: fixed; inset-inline-end: 20px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: var(--z-jam); width: min(408px, calc(100vw - 24px)); height: min(640px, calc(100dvh - var(--top-h) - 116px)); min-height: 320px;
+  display: flex; flex-direction: column; background: var(--c-sheet); border-radius: var(--r-lg); box-shadow: var(--e-4); overflow: hidden; animation: jp-in var(--dur-3) var(--ease); }
+.jam-panel[hidden] { display: none; }
+@keyframes jp-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.jp-h { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--c-rule); }
+[dir="rtl"] .jp-h { padding: 10px 16px 10px 10px; }
+.jp-id { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--t-sm); color: var(--c-ink-2); }
+.jp-id b { color: var(--c-ink); font-size: var(--t-base); letter-spacing: .02em; }
+.jp-state { flex-basis: 100%; font-size: var(--t-xs); font-weight: 600; color: var(--c-brand); }
+body[data-jam-state="speaking"] .jp-state, body[data-jam-state="listening"] .jp-state { color: var(--c-live-ink); }
+body[data-jam-state="error"] .jp-state { color: var(--c-danger); }
+.jp-ib { width: var(--hit); height: var(--hit); flex: none; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--c-ink-2); cursor: pointer; transition: background-color var(--dur-1), color var(--dur-1); }
+.jp-ib:hover { background: var(--c-well); color: var(--c-ink); }
+.jp-ib[aria-pressed="true"] { color: var(--c-brand); background: var(--c-brand-soft); }
+.jp-ib[aria-pressed="false"] .wave { opacity: .25; }
+
+.jp-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--c-well); }
+.jp-msg { max-width: 92%; display: grid; gap: 8px; font-size: var(--t-sm); line-height: 1.5; }
+.jp-msg > p { margin: 0; }
+.jp-msg.is-me { align-self: flex-end; }
+.jp-msg.is-me > p { background: var(--c-brand); color: #fff; padding: 9px 14px; border-radius: 16px 16px 4px 16px; }
+[dir="rtl"] .jp-msg.is-me > p { border-radius: 16px 16px 16px 4px; }
+.jp-msg.is-jam { align-self: flex-start; background: var(--c-sheet); padding: 12px 14px; border-radius: 16px 16px 16px 4px; box-shadow: var(--e-1); }
+[dir="rtl"] .jp-msg.is-jam { border-radius: 16px 16px 4px 16px; }
+.jp-text { color: var(--c-ink); }
+.is-spoken span { color: var(--c-unsaid); transition: color var(--dur-1); }
+.is-spoken span.said { color: inherit; }
+.jp-cards { display: grid; gap: 6px; }
+.jp-card { display: flex; align-items: center; gap: 10px; padding: 6px; padding-inline-end: 10px; border-radius: var(--r-sm); background: var(--c-well); color: var(--c-ink); text-decoration: none; box-shadow: inset 0 0 0 1px var(--c-rule); transition: box-shadow var(--dur-1), background-color var(--dur-1); }
+.jp-card:hover { background: var(--c-select); box-shadow: inset 0 0 0 1px var(--c-brand-line); }
+.jp-th { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 8px; background: #fff; color: var(--c-brand); overflow: hidden; }
+.jp-th img { width: 100%; height: 100%; object-fit: contain; }
+.jp-ct { min-width: 0; display: grid; gap: 1px; }
+.jp-ct b { font-weight: 600; font-size: var(--t-sm); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.jp-ct i { font-style: normal; font-size: var(--t-xs); color: var(--c-ink-2); }
+.jp-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.jp-acts .act { min-height: 36px; padding: 0 12px; font-size: var(--t-xs); white-space: normal; text-align: start; }
+.jp-src, .jp-by { font-size: var(--t-xs); color: var(--c-ink-2); }
+.jp-src a { color: var(--c-brand); text-underline-offset: 3px; }
+.jp-by { padding-top: 6px; border-top: 1px dashed var(--c-rule); }
+
+.jp-play { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--c-rule); background: var(--c-live-tint); }
+.jp-play[hidden] { display: none; }
+.jp-play button { min-height: 36px; padding: 0 12px; border-radius: var(--r-sm); background: var(--c-sheet); font-size: var(--t-xs); font-weight: 600; box-shadow: 0 0 0 1px var(--c-live-line); cursor: pointer; }
+.jp-play .when-off, .jp-play .is-paused .when-on { display: none; }
+.jp-play .is-paused .when-off { display: inline; }
+.jp-sug { display: flex; gap: 6px; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; }
+.jp-sug::-webkit-scrollbar { display: none; }
+.jp-chip { flex: none; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 600; color: var(--c-brand); background: var(--c-brand-soft); cursor: pointer; white-space: nowrap; }
+.jp-chip:hover { background: var(--c-brand); color: #fff; }
+.jp-form { display: flex; align-items: center; gap: 6px; padding: 10px 12px 12px; }
+.jp-form .field { flex: 1; min-width: 0; height: 44px; border-radius: var(--r-pill); font-size: var(--t-sm); }
+.jp-mic, .jp-send { flex: none; width: var(--hit); height: var(--hit); display: grid; place-items: center; border-radius: 50%; cursor: pointer; transition: background-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-2); }
+.jp-mic { color: var(--c-brand); background: var(--c-brand-soft); }
+.jp-mic:hover { background: var(--c-brand-line); }
+.jp-mic[aria-pressed="true"] { background: var(--c-live); color: #fff; box-shadow: 0 0 0 6px rgb(224 76 6 / .18); animation: jp-mic 1.4s ease-in-out infinite; }
+@keyframes jp-mic { 50% { box-shadow: 0 0 0 11px rgb(224 76 6 / .08); } }
+.jp-send { background: var(--c-brand); color: #fff; }
+.jp-send:hover { background: var(--c-brand-deep); }
+
+/* ---------- guided tour: Explain this page, and the welcome ---------- */
+.tour-hole { position: fixed; z-index: calc(var(--z-jam) + 1); border-radius: var(--r-md); pointer-events: none; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--c-live), 0 0 0 200vmax rgb(4 9 33 / .5); transition: left var(--dur-3) var(--ease), top var(--dur-3) var(--ease), width var(--dur-3) var(--ease), height var(--dur-3) var(--ease); }
+.tour-hole[hidden], .tour-card[hidden] { display: none; }
+.tour-card { position: fixed; z-index: calc(var(--z-jam) + 2); width: min(380px, calc(100vw - 24px)); padding: 14px 16px 14px; display: grid; gap: 8px; background: var(--c-sheet); border-radius: var(--r-lg); box-shadow: var(--e-4), 0 0 0 1px var(--c-live-line); transition: left var(--dur-3) var(--ease), top var(--dur-3) var(--ease); }
+.tour-card.is-center { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.tc-h { display: flex; align-items: center; gap: 4px; margin: -4px -6px 0 0; }
+[dir="rtl"] .tc-h { margin: -4px 0 0 -6px; }
+.tc-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: var(--t-xs); color: var(--c-ink-2); font-weight: 600; }
+.tc-who b { color: var(--c-ink); font-size: var(--t-sm); letter-spacing: .02em; }
+.tc-who .jam-fig { width: 40px; height: 40px; }
+.tour-card h2 { margin: 0; font-size: var(--t-md); line-height: 1.25; color: var(--c-ink); }
+.tc-x { margin: 0; font-size: var(--t-sm); line-height: 1.55; color: var(--c-ink); min-height: 4.6em; }
+.tc-dots { display: flex; gap: 5px; margin: 2px 0 0; padding: 0; list-style: none; }
+.tc-dots li { width: 18px; height: 4px; border-radius: 2px; background: var(--c-rule); }
+.tc-dots li.done { background: var(--c-brand-line); } .tc-dots li.on { background: var(--c-live); }
+.tc-f { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.tc-sp { flex: 1; }
+.tc-f .act { min-height: 40px; }
+.tc-f [hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .jam-launch { inset-inline-end: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); min-height: 56px; padding-inline-end: 4px; }
+  .jam-launch .jl-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .jam-fig { width: 48px; height: 48px; }
+  .jam-panel { inset-inline: 0; bottom: 0; width: auto; height: min(86dvh, 680px); border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  body.jam-open .jam-launch { opacity: 0; visibility: hidden; pointer-events: none; }
+  .tour-card { inset-inline: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); top: auto; width: auto; }
+  .tour-card.at-top { top: 10px; bottom: auto; }
+  .tour-card.is-center { left: 10px; right: 10px; top: auto; bottom: 10px; transform: none; }
+  .tc-x { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .jam-panel, .jp-mic[aria-pressed="true"] { animation: none; } .tour-hole, .tour-card { transition: none; } }
+.still .jam-panel { animation: none; } .still .tour-hole, .still .tour-card { transition: none; }
+
+/* ---------- the connecting stroke, and the lit element ---------- */
+.jam-stroke { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: calc(var(--z-jam) + 1); pointer-events: none; overflow: visible; opacity: 0; transition: opacity var(--dur-2); }
+.jam-stroke.is-on { opacity: 1; }
+.jam-stroke path { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.jam-stroke.is-on path { stroke-dashoffset: 0; transition: stroke-dashoffset .75s var(--ease-io); }
+.js-glow { stroke: rgb(255 255 255 / .85); stroke-width: 7; }
+.js-line { stroke: var(--c-live); stroke-width: 2.5; }
+.js-end { fill: var(--c-live); stroke: #fff; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; transform: scale(0); }
+.jam-stroke.is-on .js-end { transform: scale(1); transition: transform .35s var(--ease) .6s; animation: js-pulse 2.2s ease-out 1s infinite; }
+@keyframes js-pulse { 0% { stroke-width: 2.5; stroke-opacity: 1; } 70% { stroke-width: 12; stroke-opacity: 0; } 100% { stroke-width: 12; stroke-opacity: 0; } }
+.jam-lit { animation: jam-lit .9s var(--ease) both; }
+@keyframes jam-lit { 0% { filter: brightness(1); } 35% { filter: brightness(1.06); } 100% { filter: brightness(1); } }
+.jam-ring { outline: 2.5px solid var(--c-live); outline-offset: 8px; border-radius: var(--r-md); transition: outline-color var(--dur-2); }
+body.touring .jam-stroke, body.touring .tour-hole { z-index: calc(var(--z-jam) + 1); }
+body.touring .tour-card { z-index: calc(var(--z-jam) + 3); }
+/* the last journey step points at the launcher itself, so it stays on screen with the mark back inside it */
+body.touring.tour-self .jam-launch { opacity: 1; visibility: visible; z-index: calc(var(--z-jam) + 2); }
+body.journey-leave #shell { opacity: 0; transition: opacity .25s var(--ease-io); }
+.tc-who > span { white-space: nowrap; } #tcKind { color: var(--c-live-ink); }
+.tc-f .tc-ic { width: 40px; padding: 0; flex: none; }
+.tc-f #tcPlay .when-off, .tc-f #tcPlay[aria-pressed="false"] .when-on { display: none; }
+.tc-f #tcPlay[aria-pressed="false"] .when-off { display: block; }
+.tour-card.is-playing .tc-dots li.on { background: linear-gradient(90deg, var(--c-live) 50%, var(--c-live-line) 50%); background-size: 200% 100%; animation: tc-run 1.6s linear infinite; }
+@keyframes tc-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.jp-id .tag { font-size: 10px; padding: 1px 7px; }
+@media (max-width: 760px) { .tc-dots li { width: 12px; } .tc-f { gap: 6px; } .tc-f .act { padding: 0 12px; } }
+@media (prefers-reduced-motion: reduce) { .jam-stroke.is-on path { transition: none; } .jam-stroke.is-on .js-end, .jam-lit, .tour-card.is-playing .tc-dots li.on { animation: none; } }
+.still .jam-stroke.is-on path { transition: none; } .still .jam-stroke.is-on .js-end { animation: none; transition: none; }

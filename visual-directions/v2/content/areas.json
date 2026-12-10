@@ -1,0 +1,16 @@
+{
+ "_note": "Product ranges as named in the menu of jamjoompharma.com (pages saved 2026-12-07). 'ar' is a working translation for the prototype, not Jamjoom's wording: Data Required from Jamjoom. 'news' lists announcements whose own published headline names this specialty.",
+ "areas": [
+  {"id": "ophthalmic-solutions", "en": "Ophthalmic Solutions", "ar": "مستحضرات العيون", "source": "https://www.jamjoompharma.com/product-category/ophthalmic-solutions/", "news": ["n3227", "n3163", "n3169", "n3176", "n3091"]},
+  {"id": "dermatology-products", "en": "Dermatology Products", "ar": "منتجات الجلدية", "source": "https://www.jamjoompharma.com/product-category/dermatology-products/", "news": ["n3103", "n137"]},
+  {"id": "cardiovascular-health", "en": "Cardiovascular Health", "ar": "صحة القلب والأوعية الدموية", "source": "https://www.jamjoompharma.com/product-category/cardiovascular-health/", "news": []},
+  {"id": "antibiotics", "en": "Antibiotics", "ar": "المضادات الحيوية", "source": "https://www.jamjoompharma.com/product-category/antibiotics/", "news": []},
+  {"id": "central-nervous-system-range", "en": "Central Nervous System Range", "ar": "مجموعة الجهاز العصبي المركزي", "source": "https://www.jamjoompharma.com/product-category/central-nervous-system-range/", "news": []},
+  {"id": "pain-inflammation", "en": "Pain & Inflammation", "ar": "الألم والالتهاب", "source": "https://www.jamjoompharma.com/product-category/pain-inflammation/", "news": []},
+  {"id": "gastrointestinal-health", "en": "Gastrointestinal Health", "ar": "صحة الجهاز الهضمي", "source": "https://www.jamjoompharma.com/product-category/gastrointestinal-health/", "news": []},
+  {"id": "diabetes-care", "en": "Endocrinology & Diabetes Care", "ar": "الغدد الصماء ورعاية السكري", "source": "https://www.jamjoompharma.com/product-category/endocrinology-diabetes-care/", "news": []},
+  {"id": "consumer-health", "en": "Consumer Health", "ar": "صحة المستهلك", "source": "https://www.jamjoompharma.com/product-category/consumer-health/", "news": []},
+  {"id": "mens-health", "en": "Men’s Health", "ar": "صحة الرجل", "source": "https://www.jamjoompharma.com/product-category/mens-health/", "news": []},
+  {"id": "respiratory-health", "en": "Respiratory Health", "ar": "صحة الجهاز التنفسي", "source": "https://www.jamjoompharma.com/product-category/respiratory-health/", "news": []}
+ ]
+}

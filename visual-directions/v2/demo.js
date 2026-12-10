@@ -65,6 +65,7 @@
       if (c === null) return;
       JJ_BACKEND.setCode(c); const a = await JJ_BACKEND.check();
       if (a === 'ok' || a === 'open') { UI.tell('Access code accepted. Reloading.', 'تم قبول الرمز. جارٍ إعادة التحميل.'); setTimeout(() => location.reload(), 900); }
+      else if (a === 'not_configured') { JJ_BACKEND.setCode(''); UI.tell('The demo service is not set up yet: no access code has been set on it.', 'خدمة العرض التوضيحي غير مهيأة بعد: لم يُضبط لها رمز وصول.'); }
       else { JJ_BACKEND.setCode(''); UI.tell(a === 'unreachable' || a === 'unknown' ? 'The demo service could not be reached. It may be waking up: try again in a minute.' : 'That code was not accepted.', a === 'unreachable' || a === 'unknown' ? 'تعذّر الوصول إلى خدمة العرض. قد تكون في طور التشغيل: حاول بعد دقيقة.' : 'لم يُقبل هذا الرمز.'); }
       return;
     }

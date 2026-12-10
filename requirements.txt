@@ -1,2 +1,4 @@
 # Needed only for JAM chat (POST /api/chat). The site and the voice API run on the standard library.
 anthropic>=2.18,<3
+# Time-zone data for JAM_TIMEZONE, so it does not depend on what the host has installed.
+tzdata

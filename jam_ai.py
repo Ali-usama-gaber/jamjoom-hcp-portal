@@ -38,6 +38,31 @@ MAX_CARDS = 4
 PAGES = {'home': 'home.html', 'products': 'products.html', 'sessions': 'sessions.html', 'news': 'news.html', 'account': 'account.html'}
 
 
+def _zone():
+    """JAM_TIMEZONE as a zone, None when it is unset (this computer's time), False when the name cannot be loaded."""
+    name = os.environ.get('JAM_TIMEZONE', '').strip()
+    if not name:
+        return None
+    try:
+        import zoneinfo
+        return zoneinfo.ZoneInfo(name)
+    except Exception:
+        return False
+
+
+def now_local():
+    """The wall-clock time JAM speaks of: in JAM_TIMEZONE when set, otherwise this computer's."""
+    z = _zone()
+    return datetime.datetime.now(z).replace(tzinfo=None) if z else datetime.datetime.now()
+
+
+def zone_info():
+    """Safe to show: which zone is in use and its offset now."""
+    z, name = _zone(), os.environ.get('JAM_TIMEZONE', '').strip()
+    off = datetime.datetime.now(datetime.timezone.utc).astimezone(z or None).strftime('%z')
+    return {'name': name or 'server', 'ok': z is not False, 'utc_offset': off[:3] + ':' + off[3:], 'now': now_local().strftime('%Y-%m-%d %H:%M')}
+
+
 def cfg():
     e = os.environ.get
     return {
@@ -147,7 +172,7 @@ class Catalog:
         if v is None:
             return None
         if isinstance(v, str):
-            return datetime.datetime.fromisoformat(v.replace('Z', '+00:00')).astimezone().replace(tzinfo=None)
+            return datetime.datetime.fromisoformat(v.replace('Z', '+00:00')).astimezone(_zone() or None).replace(tzinfo=None)
         if v.get('rel') == 'now':
             return now + datetime.timedelta(milliseconds=v['ms'])
         h, m = (int(x) for x in v['hm'].split(':'))
@@ -385,6 +410,7 @@ def status():
         'sdk': bool(anthropic), 'key_present': c['has_key'], 'catalogue': bool(cat),
         'configured': ready(c), 'fallback': 'rules',
         'counts': cat.counts if cat else None,
+        'timezone': zone_info(),
     }
     v = verify_model(c)
     out['model_verified'] = None if v is None else v['ok']
@@ -580,7 +606,7 @@ def answer(data):
     if not ready(c):
         raise Unavailable('not_configured')
 
-    now = datetime.datetime.now()
+    now = now_local()
     here = cat.by_id.get(ctx['entity'])
     area = cat.by_id.get(ctx['area']) if ctx['area'] in cat.by_id and cat.by_id[ctx['area']]['type'] == 'topic' else None
     page = {'now_local': now.strftime('%Y-%m-%d %H:%M'), 'weekday': now.strftime('%A'), 'interface_language': ui, 'page': ctx['page'] or 'unknown',

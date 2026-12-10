@@ -16,12 +16,15 @@ Hosting (all optional; unset, the server behaves as it always has on one compute
   JAM_ALLOWED_ORIGINS   comma-separated origins of pages on another address that may call the APIs (CORS),
                         for example https://ali-usama-gaber.github.io
   JAM_DEMO_CODE         when set, POST /api/chat and POST /api/tts need the header X-Demo-Code with this value.
+                        Hosted (any of: HOST not this computer, JAM_ALLOWED_ORIGINS set, JAM_SERVE_SITE=0, or running
+                        on Render) and no code set: chat, voice and key status refuse every request. Never open.
+  JAM_TIMEZONE          IANA zone for "now" and session times in JAM's answers, e.g. Asia/Riyadh. Unset: this computer's.
   JAM_DAILY_CHAT_LIMIT  questions a day, all visitors together (0 or unset: no limit)
   JAM_DAILY_TTS_CHARS   characters of speech a day, all visitors together (0 or unset: no limit)
   JAM_SERVE_SITE=0      APIs only: the pages are served somewhere else
   JAM_TRUST_PROXY=1     behind the host's proxy: take the visitor's address from X-Forwarded-For for the rate limits
   GET  /healthz         -> {"ok": true}
-  GET  /api/access      -> {"access": "open"|"ok"|"code_required"}
+  GET  /api/access      -> {"access": "open"|"ok"|"code_required"|"not_configured"}
 
 API keys (ElevenLabs, Anthropic) are read from the environment (or from a .env file next to this script) and are only
 ever used here, on the server. They are never sent to the browser and never written to a log.
@@ -80,6 +83,8 @@ DEMO_CODE = os.environ.get('JAM_DEMO_CODE', '').strip()
 SERVE_SITE = os.environ.get('JAM_SERVE_SITE', '1') != '0'
 TRUST_PROXY = os.environ.get('JAM_TRUST_PROXY', '') == '1'
 DAILY = {'chat': _int('JAM_DAILY_CHAT_LIMIT'), 'tts': _int('JAM_DAILY_TTS_CHARS')}   # 0: no limit
+# Hosted: reachable from somewhere other than this computer's own pages. A hosted server with no access code refuses to spend anything.
+HOSTED = HOST not in ('127.0.0.1', 'localhost', '::1') or bool(ALLOWED) or not SERVE_SITE or bool(os.environ.get('RENDER'))
 CODE_RATE = (10, 60.0)      # wrong access codes from one address: ten a minute, then wait
 _code_hits = {}
 _day = {'date': '', 'chat': 0, 'tts': 0}
@@ -271,15 +276,25 @@ class Handler(SimpleHTTPRequestHandler):
         return not o or urlparse(o).netloc == self.headers.get('Host') or o.rstrip('/') in ALLOWED
 
     def _access(self):
-        """'open': no code is set (one computer). 'ok': the request carries the code. 'code_required': it does not."""
+        """'open': no code is set (one computer). 'ok': the request carries the code. 'code_required': it does not.
+        'not_configured': hosted with no code set; nothing is answered until the owner sets one."""
         if not DEMO_CODE:
-            return 'open'
+            return 'not_configured' if HOSTED else 'open'
         got = (self.headers.get('X-Demo-Code') or '').strip()
         if got and hmac.compare_digest(got.encode('utf-8'), DEMO_CODE.encode('utf-8')):
             return 'ok'
         if got:
             self._limited(_code_hits, CODE_RATE)              # a wrong code counts against this address
         return 'code_required'
+
+    def _refused(self):
+        """The reply for a request that may not use the AI or the voice, or None when it may."""
+        a = 'code_required' if self._locked() else self._access()
+        if a == 'not_configured':                            # says what is wrong, and nothing else
+            return 503, {'error': 'access_not_configured', 'detail': 'The demo access code is not set on the server.', 'fallback': 'rules'}
+        if a == 'code_required':
+            return 401, {'error': 'access_code', 'fallback': 'rules'}
+        return None
 
     def _locked(self):                                       # too many wrong codes from this address: no more tries for a minute
         now, q = time.time(), _code_hits.get(self._ip(), [])
@@ -314,8 +329,9 @@ class Handler(SimpleHTTPRequestHandler):
         """POST /api/chat. Every failure is a short code; the browser then answers with its own rules."""
         if not self._same_origin():
             return self._json(403, {'error': 'forbidden'})
-        if self._locked() or self._access() == 'code_required':
-            return self._json(401, {'error': 'access_code', 'fallback': 'rules'})
+        no = self._refused()
+        if no:
+            return self._json(*no)
         if 'application/json' not in (self.headers.get('Content-Type') or '').lower():
             return self._json(415, {'error': 'unsupported_media_type'})
         if self._limited(_chat_hits, CHAT_RATE):
@@ -356,8 +372,9 @@ class Handler(SimpleHTTPRequestHandler):
             c = cfg()
             return self._json(200, {'configured': configured(c), 'provider': 'elevenlabs', 'model': c['model'], 'languages': ['en', 'ar'], 'access': self._access()})
         if path == '/api/tts/keys':
-            if self._access() == 'code_required':
-                return self._json(401, {'error': 'access_code'})
+            no = self._refused()
+            if no:
+                return self._json(*no)
             return self._json(200, keys_status())
         if path == '/api/chat/status':
             return self._json(200, dict(jam_ai.status(), access=self._access()))
@@ -382,8 +399,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(404, {'error': 'not_found'})
         if not self._same_origin():
             return self._json(403, {'error': 'forbidden'})
-        if self._locked() or self._access() == 'code_required':
-            return self._json(401, {'error': 'access_code'})
+        no = self._refused()
+        if no:
+            return self._json(*no)
         if self._limited():
             return self._json(429, {'error': 'rate_limited'})
         c = cfg()
@@ -476,7 +494,10 @@ if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('PORT', '4173'))
     c = cfg()
     print('Jamjoom HCP Portal demo  http://localhost:%d/v2/home.html' % port if SERVE_SITE else 'JAM backend (APIs only) on port %d' % port)
-    print('Access: %s; allowed page origins: %s; daily limits: %s questions, %s speech characters' % ('code required' if DEMO_CODE else 'open (no JAM_DEMO_CODE)', ', '.join(sorted(ALLOWED)) or 'this server only', DAILY['chat'] or 'none', DAILY['tts'] or 'none'))
+    if HOSTED and not DEMO_CODE:
+        print('WARNING: hosted without JAM_DEMO_CODE. AI chat, voice and key status refuse every request until it is set.')
+    print('Time zone for JAM answers: %s' % json.dumps(jam_ai.zone_info()))
+    print('Access: %s; allowed page origins: %s; daily limits: %s questions, %s speech characters' % ('code required' if DEMO_CODE else 'REFUSING (hosted, no JAM_DEMO_CODE)' if HOSTED else 'open (this computer, no JAM_DEMO_CODE)', ', '.join(sorted(ALLOWED)) or 'this server only', DAILY['chat'] or 'none', DAILY['tts'] or 'none'))
     print('JAM voice: %s' % ('ElevenLabs configured (model %s, %d key%s); see GET /api/tts/keys' % (c['model'], len(c['keys']), '' if len(c['keys']) == 1 else 's') if configured(c) else 'ElevenLabs NOT configured; the browser voice is used. See .env.example'))
     if configured(c):
         threading.Thread(target=check_voices, daemon=True).start()

@@ -115,6 +115,8 @@ The pages stay on GitHub Pages; `server.py` can run on Render as an API-only ser
 - `visual-directions/v2/config.js` is the one place that names the backend address for the public site. It is empty until the service exists.
 - Protection on the hosted service: only pages from `JAM_ALLOWED_ORIGINS` may call it; AI chat and voice need the demo access code (`X-Demo-Code`); daily limits for questions and speech characters apply to all visitors together; per-address rate limits as before.
 - Visitors get the code once through a link ending in `#code=...`, or type it in the Demo menu. Without it JAM answers from its rules and shows text only. The public site never uses the browser's own voice.
+- A hosted service with no `JAM_DEMO_CODE` refuses AI chat, voice and key status (it never runs open). `JAM_TIMEZONE=Asia/Riyadh` sets the time JAM speaks of.
+- If the service is asleep, JAM says it is waking up, keeps the question in line and sends it once when the service answers; after about 75 seconds it answers from its rules instead.
 - The daily counters are kept in memory, so a restart of the service starts the day again. The free Render plan sleeps when idle; the first request after that can take about a minute.
 
 Tested on one computer as a separate backend (10 Dec 2026). Not yet tested on Render or on the live GitHub Pages site.

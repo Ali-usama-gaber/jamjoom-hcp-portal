@@ -24,6 +24,8 @@ services:
         value: "1"
       - key: JAM_ALLOWED_ORIGINS
         value: https://ali-usama-gaber.github.io
+      - key: JAM_TIMEZONE
+        value: Asia/Riyadh
       - key: JAM_DAILY_CHAT_LIMIT
         value: "300"
       - key: JAM_DAILY_TTS_CHARS

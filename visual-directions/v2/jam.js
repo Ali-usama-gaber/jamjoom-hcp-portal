@@ -36,8 +36,43 @@
 
   // ================================================================== voice
   const B = window.JJ_BACKEND || { api: '', remote: false, url: p => p, headers: h => h || {} };   // where the AI and the voice are answered (config.js)
+  // ---- a backend on another address may be asleep (a free host stops it when idle) and take up to a minute to answer.
+  // Its status is asked with a time limit and asked again until it answers or the wait is over; meanwhile anyone who is
+  // waiting for JAM is told so. Nothing is posted until it has answered, so a question or a reply is sent once, never twice.
+  // After a wait that ended without an answer, the next question or reply asks once more (at most every 30 seconds).
+  // On the same address as the pages (one computer) the status is asked once, exactly as before.
+  const svc = (() => {
+    const TRY = 10000, EVERY = 4000, GIVE_UP = 75000, AGAIN = 30000, D = document.documentElement, last = {};
+    let wanted = false, lost = false, open = 0, since = 0, tick = 0;
+    const once = path => { const c = new AbortController(), t = setTimeout(() => c.abort(), TRY); return fetch(B.url(path), { headers: B.headers(), signal: c.signal }).then(r => r.ok ? r.json() : null).then(j => { clearTimeout(t); return j; }, e => { clearTimeout(t); throw e; }); };
+    // the notice is a short one; while someone waits it is shown again every few seconds, from 2.5 s into the wait, so it stays on screen
+    const slow = () => open > 0 && (D.dataset.jamBackend === 'waking' || Date.now() - since > 2500);
+    const watch = () => { if (tick || !wanted) return; tick = setInterval(() => { if (!open) { clearInterval(tick); tick = 0; } else say(); }, 2800); };
+    const say = () => { if (wanted && slow()) UI.tell('JAM’s service is waking up. This can take up to a minute.', 'خدمة جام قيد التشغيل. قد يستغرق ذلك دقيقة واحدة.'); };
+    const up = () => { if (D.dataset.jamBackend === 'waking' && wanted) UI.tell('JAM is connected.', 'جام متصل الآن.'); D.dataset.jamBackend = 'ready'; lost = false; };
+    const down = () => { if (!lost && wanted) UI.tell('JAM’s service could not be reached. JAM answers from the portal’s own content, as text.', 'تعذّر الوصول إلى خدمة جام. يجيب جام من محتوى البوابة نفسه، نصًا.'); lost = true; D.dataset.jamBackend = 'unreachable'; };
+    return {
+      get(path) {                                             // -> { j, reached }
+        if (!B.remote) return fetch(path).then(r => r.ok ? r.json() : null).then(j => ({ j, reached: true })).catch(() => ({ j: null, reached: false }));
+        const t0 = Date.now(); last[path] = t0; if (!open++) since = t0; watch();
+        const go = () => once(path).then(j => { open--; up(); return { j, reached: true }; }, () => {
+          if (Date.now() - t0 > GIVE_UP) { open--; down(); return { j: null, reached: false }; }
+          D.dataset.jamBackend = 'waking'; say(); return new Promise(r => setTimeout(r, EVERY)).then(go);
+        });
+        return go();
+      },
+      again(path) {                                           // one more try after a wait that failed; null when it is too soon
+        if (!B.remote || Date.now() - (last[path] || 0) < AGAIN) return null;
+        last[path] = Date.now(); if (!open++) since = last[path]; watch();
+        return once(path).then(j => { open--; up(); return { j, reached: true }; }, () => { open--; return { j: null, reached: false }; });
+      },
+      want() { wanted = true; say(); watch(); },                       // someone is waiting for JAM now: tell them if it is still waking
+    };
+  })();
+  const usable = j => !!j && (!j.access || j.access === 'ok' || j.access === 'open');
+  const access = j => { const D = document.documentElement; if (!j || !j.access) return; if (j.access === 'code_required') D.dataset.jamAccess = 'needed'; else if (j.access === 'not_configured') D.dataset.jamAccess = 'unset'; else delete D.dataset.jamAccess; };
   // the public demo, when JAM's voice cannot be used: say why, and stay with text
-  const NOVOICE = () => document.documentElement.dataset.jamAccess === 'needed' ? ['JAM’s voice needs the demo access code. Replies are shown as text. Open the Demo menu to enter the code.', 'صوت جام يحتاج إلى رمز الوصول للعرض التوضيحي. تُعرض الردود نصًا. افتح قائمة العرض التوضيحي لإدخال الرمز.'] : ['JAM’s voice is not available right now, so replies are shown as text.', 'صوت جام غير متاح الآن، لذلك تُعرض الردود نصًا.'];
+  const NOVOICE = () => document.documentElement.dataset.jamAccess === 'unset' ? ['The demo service is not set up yet, so replies are shown as text.', 'خدمة العرض التوضيحي غير مهيأة بعد، لذلك تُعرض الردود نصًا.'] : document.documentElement.dataset.jamAccess === 'needed' ? ['JAM’s voice needs the demo access code. Replies are shown as text. Open the Demo menu to enter the code.', 'صوت جام يحتاج إلى رمز الوصول للعرض التوضيحي. تُعرض الردود نصًا. افتح قائمة العرض التوضيحي لإدخال الرمز.'] : ['JAM’s voice is not available right now, so replies are shown as text.', 'صوت جام غير متاح الآن، لذلك تُعرض الردود نصًا.'];
   const voice = (() => {
     const synth = window.speechSynthesis, Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     let voices = [], cur = null, rec = null, tok = 0, held = false;
@@ -49,9 +84,11 @@
     // A reply is cut into sentences. The first is requested at once and starts playing as its first bytes arrive (MediaSource);
     // the next is requested while the current one streams, so there is no silent gap. Without MediaSource the pieces play one after another.
     const cloud = (() => {
-      let ready = false, known = false, a = null, ctl = null, job = 0, waiting = false;
+      let ready = false, known = false, reached = true, a = null, ctl = null, job = 0, waiting = false;
+      const take = o => { reached = o.reached; ready = !!(o.j && o.j.configured && usable(o.j)); access(o.j); document.documentElement.dataset.jamVoice = ready ? 'elevenlabs' : B.remote ? 'off' : 'browser'; };
       // which voice this page uses is decided once, here, before anything is spoken: ElevenLabs when the server has it, otherwise the browser's
-      const when = (() => { try { return fetch(B.url('/api/tts/status'), { headers: B.headers() }).then(r => r.ok ? r.json() : null).then(j => { ready = !!(j && j.configured && j.access !== 'code_required'); if (j && j.access === 'code_required') document.documentElement.dataset.jamAccess = 'needed'; }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { known = true; document.documentElement.dataset.jamVoice = ready ? 'elevenlabs' : B.remote ? 'off' : 'browser'; });
+      const when = svc.get('/api/tts/status').then(take).then(() => { known = true; });
+      const again = () => { if (ready || reached) return null; const p = svc.again('/api/tts/status'); return p && p.then(take); };   // the service was asleep when this page asked: ask once more
       const MSE = !!(window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported('audio/mpeg'));
       // One request for the whole reply: a single generation keeps one tempo and has no joins. Only a very long text is cut, at a sentence end.
       function pieces(text) {
@@ -107,7 +144,7 @@
         }
         return true;
       }
-      return { get ready() { return ready; }, get known() { return known; }, when, get waiting() { return waiting; }, get active() { return !!a; }, speak, stop, pause() { if (a) a.pause(); }, resume() { if (a) a.play().catch(() => {}); } };
+      return { get ready() { return ready; }, get known() { return known; }, when, again, get waiting() { return waiting; }, get active() { return !!a; }, speak, stop, pause() { if (a) a.pause(); }, resume() { if (a) a.play().catch(() => {}); } };
     })();
     return {
       canListen: !!Rec, get canSpeak() { return cloud.ready || (!B.remote && !!synth); }, hasVoice: l => cloud.ready || (!B.remote && !!pick(l)), get cloud() { return cloud.ready; }, get waiting() { return held || cloud.waiting; },
@@ -116,7 +153,9 @@
       // steps in, so the voice cannot change in the middle of a visit. Only when ElevenLabs is not configured at all does the browser speak.
       speak(text, l, h) {
         const my = ++tok;
-        if (!cloud.known) { held = true; cloud.when.then(() => { if (my !== tok) return; held = false; if (!this.go(text, l, h)) h.fail('no-voice'); }); return true; }   // asked before the voice was decided: wait for the decision
+        const later = p => { held = true; svc.want(); p.then(() => { if (my !== tok) return; held = false; if (!this.go(text, l, h)) h.fail('no-voice'); }); return true; };   // this reply is spoken once, when the answer is known; a newer reply replaces it
+        if (!cloud.known) return later(cloud.when);          // asked before the voice was decided: wait for the decision
+        const p = cloud.again(); if (p) return later(p);
         return this.go(text, l, h);
       },
       go(text, l, h) {
@@ -636,8 +675,10 @@
     else UI.tell('This action is not connected in the demo.', 'هذا الإجراء غير موصول في العرض التوضيحي.');
   }
   // ---- the AI service. Whether it is there is asked once per page (GET /api/chat/status: key present and model verified); nothing is assumed.
-  const ai = { on: false, known: false };
-  ai.when = (() => { try { return fetch(B.url('/api/chat/status'), { headers: B.headers() }).then(r => r.ok ? r.json() : null).then(j => { ai.on = !!(j && j.configured && j.model_verified && j.access !== 'code_required'); if (j && j.access === 'code_required') document.documentElement.dataset.jamAccess = 'needed'; }).catch(() => {}); } catch (e) { return Promise.resolve(); } })().then(() => { ai.known = true; document.documentElement.dataset.jamAi = ai.on ? 'on' : 'off'; });
+  const ai = { on: false, known: false, reached: true };
+  const aiTake = o => { ai.reached = o.reached; ai.on = !!(o.j && o.j.configured && o.j.model_verified && usable(o.j)); access(o.j); document.documentElement.dataset.jamAi = ai.on ? 'on' : 'off'; };
+  ai.when = svc.get('/api/chat/status').then(aiTake).then(() => { ai.known = true; });
+  ai.again = () => { if (ai.on || ai.reached) return null; const p = svc.again('/api/chat/status'); return p && p.then(aiTake); };   // the service was asleep when this page asked: ask once more
   const AI_TIMEOUT = 40000;
   let asking = null;
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'jamjoompharma.com'; } };
@@ -690,7 +731,9 @@
     let m = job.ready, after = job.after || null;
     if (m) { if (job.ql !== L() && m.en && m.ar) { m.text = m[job.ql]; m.lang = job.ql; } await pause(380); }   // a reply from the catalogue follows the language of the question, like the AI's
     else {
+      if (!ai.known) svc.want();                              // the question stays in line, with its waiting dots, until the service has answered or the wait is over
       await ai.when;
+      if (!ai.on) { const p = ai.again(); if (p) { svc.want(); await p; } }
       if (ai.on) {
         try { asking = askAI(job); const j = await asking.p, lang = j.language === 'ar' ? 'ar' : 'en';
           m = { who: 'jam', text: j.reply.trim(), lang, cards: (j.cards || []).map(c => c.id).filter(i => E.byId[i]), sources: (j.sources || []).filter(u => /^https:\/\//.test(u)).map(u => ({ href: u, en: host(u) })), via: 'ai', status: j.status };

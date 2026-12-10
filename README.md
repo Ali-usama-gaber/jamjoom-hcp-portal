@@ -31,6 +31,18 @@ Then open `http://localhost:4173/v2/home.html`.
 - Restart the server after editing `.env`.
 - Add `?as=guest`, `?as=hcp` or `?as=verified` to any address to see a role without signing in, and `&lang=ar` for Arabic.
 
+## Static preview on GitHub Pages
+
+`https://ali-usama-gaber.github.io/jamjoom-hcp-portal/` opens the portal. `index.html` at the repository root and `visual-directions/v2/index.html` are small redirects to `visual-directions/v2/home.html`, which remains the real entry point. They use relative paths, so they work under the repository address.
+
+GitHub Pages serves files only. `server.py` does not run there, so:
+
+- **JAM's AI chat is not connected.** JAM answers from its built-in rules and the catalogue.
+- **ElevenLabs voice is not connected.** JAM shows text. If spoken replies are switched on, the page can only use a voice built into the visitor's own browser, which is not the JAM voice.
+- Everything that runs in the browser works as it does locally: pages, both languages, search, demo accounts, Ask with rule-based answers, Explain this page, connections, new-tab navigation, tab isolation and persistence.
+
+For the full demo with AI chat and the JAM voice, run it locally as described above.
+
 ## Rebuild
 
 ```
@@ -59,6 +71,8 @@ Optional settings are described in `.env.example`.
 
 ```
 README.md                  this file
+index.html                 redirect to visual-directions/v2/home.html (for static hosting)
+.nojekyll                  tells GitHub Pages to serve the files as they are
 server.py                  local server: static site + /api/chat + /api/tts
 jam_ai.py                  JAM chat: guardrails, catalogue grounding, Anthropic call
 requirements.txt           Python dependency for the chat API
